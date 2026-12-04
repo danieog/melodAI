@@ -93,13 +93,13 @@ For AI-written explanations (optional), copy `.env.example` to `.env` and add a 
 Web app, then open http://127.0.0.1:8501:
 
 ```bash
-python src/app.py
+py src/app.py
 ```
 
 Command line (`python src/main.py --help` lists all options):
 
 ```bash
-python src/main.py --genre jazz --mood chill --energy 3 --acousticness 8 -k 3
+py src/main.py --genre jazz --mood chill --energy 3 --acousticness 8 -k 3
 ```
 
 ## Example output
