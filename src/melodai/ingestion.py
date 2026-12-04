@@ -1,9 +1,12 @@
 """Load and validate the song catalog and the knowledge-base documents."""
 import csv
+import hashlib
 import json
 import logging
+import os
+from dataclasses import asdict
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Tuple
 
 from .models import Song
 
@@ -81,3 +84,30 @@ def load_docs(paths=DOC_PATHS) -> List[Dict]:
         with open(path, encoding="utf-8") as handle:
             docs.extend(json.load(handle))
     return docs
+
+
+def catalog_version(songs: List[Song], docs: List[Dict]) -> str:
+    """A short fingerprint, so services can show which catalog they loaded."""
+    content = json.dumps([[asdict(s) for s in songs], docs], sort_keys=True)
+    return hashlib.sha256(content.encode("utf-8")).hexdigest()[:12]
+
+
+def write_snapshot(path: Path, songs: List[Song], docs: List[Dict]) -> str:
+    """Publish a validated catalog for the services to read."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    version = catalog_version(songs, docs)
+    data = {"version": version, "songs": [asdict(s) for s in songs], "docs": docs}
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(json.dumps(data), encoding="utf-8")
+    os.replace(temporary, path)  # readers never see a half-written file
+    return version
+
+
+def load_catalog() -> Tuple[List[Song], List[Dict]]:
+    """The snapshot named by MELODAI_CATALOG, otherwise the files in data/."""
+    snapshot = os.environ.get("MELODAI_CATALOG")
+    if not snapshot:
+        return load_songs(), load_docs()
+    data = json.loads(Path(snapshot).read_text(encoding="utf-8"))
+    return [Song(**s) for s in data["songs"]], data["docs"]

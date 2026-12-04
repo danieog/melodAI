@@ -2,6 +2,7 @@ import pytest
 
 from melodai import UserProfile
 from melodai.ingestion import load_docs, load_songs
+from melodai import ingest, ingestion
 
 HEADER = "id,title,artist,genre,mood,energy,acousticness\n"
 
@@ -76,3 +77,20 @@ def test_blank_preferences_become_none():
 def test_profile_rejects_out_of_range_values(field):
     with pytest.raises(ValueError):
         UserProfile(**{field: 7})
+
+
+def test_ingestion_job_publishes_what_the_services_load(tmp_path, monkeypatch):
+    out = tmp_path / "catalog.json"
+    ingest.main(["--out", str(out)])
+    monkeypatch.setenv("MELODAI_CATALOG", str(out))
+    assert ingestion.load_catalog() == (ingestion.load_songs(), ingestion.load_docs())
+    assert not out.with_name("catalog.json.tmp").exists()
+
+
+def test_ingestion_job_keeps_the_old_snapshot_if_there_are_no_songs(tmp_path):
+    empty, out = tmp_path / "songs.csv", tmp_path / "catalog.json"
+    empty.write_text("id,title,artist,genre,mood,energy,acousticness\n", encoding="utf-8")
+    out.write_text("previous", encoding="utf-8")
+    with pytest.raises(SystemExit):
+        ingest.main(["--songs", str(empty), "--out", str(out)])
+    assert out.read_text(encoding="utf-8") == "previous"

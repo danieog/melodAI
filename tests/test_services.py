@@ -96,3 +96,19 @@ def test_ranking_api_rejects_bad_requests(songs, body):
         RecommendationPipeline(songs, explainer=Explainer())
     ))
     assert client.post("/recommend", json=body).status_code == 422
+
+
+def test_ranking_ignores_songs_it_does_not_know_about(songs, docs):
+    class NewerCatalog:
+        def index_songs(self, songs):
+            pass
+
+        def index_docs(self, docs):
+            pass
+
+        def retrieve(self, query, n, candidate_ids=(), n_docs=2):
+            return {999: 0.9}, {999: 0.9}, []
+
+    pipeline = RecommendationPipeline(songs, docs, NewerCatalog(), Explainer())
+    result = pipeline.recommend(UserProfile(vibe="anything"))
+    assert result.recommendations and result.semantic_hits == []

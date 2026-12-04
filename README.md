@@ -13,7 +13,7 @@ I built it for CodePath's Applied AI Systems course, where the project ranked in
 - **RAG explanations:** genre and mood documents are retrieved and passed to `openai/gpt-oss-120b` (via Groq). Without a key, or if the call fails, a template explanation is used instead.
 - **Record player web app:** energy and acoustic dials, searchable mood and genre CD inserts, a list of 1 to 10 songs with a "why it works" breakdown for each, favorites, and a view of what was retrieved. Settings, results and favorites are saved in your browser.
 - **Command-line tool** for the same pipeline.
-- **Independently scalable services:** retrieval and ranking can run and be replicated separately.
+- **Separate services:** ingestion, retrieval, ranking and the web app are built separately, and the last three scale on their own.
 
 ## How it works
 
@@ -33,7 +33,7 @@ flowchart LR
 
 | Module | Responsibility |
 |---|---|
-| [`ingestion.py`](src/melodai/ingestion.py) | Loads and validates the catalog and documents |
+| [`ingestion.py`](src/melodai/ingestion.py), [`ingest.py`](src/melodai/ingest.py) | Loads, validates and publishes the catalog and documents |
 | [`retrieval.py`](src/melodai/retrieval.py) | Embeds text and searches it |
 | [`ranking.py`](src/melodai/ranking.py) | Content scoring, blending, confidence, diversity |
 | [`generation.py`](src/melodai/generation.py) | Builds the prompt and explanation |
@@ -151,45 +151,59 @@ $ python src/main.py --genre polka -k 3
 
 ## Running as separate services
 
-By default everything runs in one process. To scale parts separately, run them as services:
+By default everything runs in one process. In Docker, each subsystem is its own image:
 
 ```mermaid
 flowchart LR
-    B[Browser] --> W[Web]
-    W --> K[Ranking<br/>no ML model]
-    K --> R1[Retrieval replica]
-    K --> R2[Retrieval replica]
+    I[Ingestion job] -->|catalog.json| R[Retrieval x N]
+    I -->|catalog.json| K[Ranking x N]
+    B[Browser] --> G[Gateway] --> W[Web x N] --> K --> R
 ```
 
-With Docker:
+| Subsystem | What it does | Main dependencies | Image size |
+|---|---|---|---|
+| Ingestion | Validates the data, publishes a catalog snapshot, then exits | Python only | 177 MB |
+| Retrieval | Embeds requests and searches | PyTorch, sentence-transformers, ChromaDB | 2.67 GB |
+| Ranking | Scoring, confidence and explanations | FastAPI, Groq client | 294 MB |
+| Web | Serves the page and forwards requests to ranking | FastAPI | 292 MB |
+
+All images share the `melodai` source package, with separate dependency lists in [`requirements/`](requirements). [A test](tests/test_boundaries.py) fails if importing one service pulls in libraries it should not need.
 
 ```bash
-docker compose up --build --scale retrieval=3 --scale ranking=2
+docker compose up --build --scale retrieval=3 --scale ranking=2 --scale web=2
 ```
 
-The Docker files have **not been built or run yet**. The same three services were checked as local processes:
+Then open http://127.0.0.1:8501. If that port is taken, set `MELODAI_PORT`.
+
+- **Updating the songs:** edit the files in `data/`, then run `docker compose run --rm ingestion` and `docker compose restart retrieval ranking web`.
+- **If retrieval fails:** ranking continues on your settings alone and says so.
+- **Network:** only the gateway is published, on this computer only. The services have no authentication.
+
+Without Docker, the same services run as local processes, each in its own terminal:
 
 ```bash
-uvicorn melodai.services.retrieval_api:create_app --factory --app-dir src --port 8001
-MELODAI_RETRIEVAL_URLS=http://127.0.0.1:8001 uvicorn melodai.services.ranking_api:create_app --factory --app-dir src --port 8000
-MELODAI_API_URL=http://127.0.0.1:8000 python src/app.py
+py -m uvicorn melodai.services.retrieval_api:create_app --factory --app-dir src --port 8001
+MELODAI_RETRIEVAL_URLS=http://127.0.0.1:8001 py -m uvicorn melodai.services.ranking_api:create_app --factory --app-dir src --port 8000
+MELODAI_API_URL=http://127.0.0.1:8000 py src/app.py
 ```
 
-Each line runs in its own terminal. In PowerShell, set variables first with `$env:NAME = "value"`. The retrieval and ranking services have no authentication, so keep them on a private network.
+In PowerShell, set variables first with `$env:NAME = "value"`.
 
-`MELODAI_RETRIEVAL_URLS` accepts a comma-separated list. Requests rotate between replicas, a failed one is skipped, and if none answers, ranking continues on your settings alone and says so.
+### Scaling results
 
-### Retrieval scaling
+Requests per second with no failed requests, measured by [`load_test_docker.py`](scripts/load_test_docker.py):
 
-`python scripts/load_test.py` starts real retrieval replicas, each limited to 2 CPU threads, on one 24-thread machine:
+| Service scaled | 1 replica | 2 replicas | 4 replicas | Load |
+|---|---|---|---|---|
+| Retrieval | 40 | 85 | 144 | Free-text requests |
+| Ranking | 195 | 221 | 275 | No preferences, so no search |
+| Web | 120 | 242 | 387 | No preferences, so no search |
 
-| Replicas | Requests/s | p95 latency |
-|---|---|---|
-| 1 | 51 | 761 ms |
-| 2 | 97 | 635 ms |
-| 4 | 194 | 399 ms |
-
-This is the run at concurrency 32. Repeated runs were similar except one, where 2 replicas did no better than 1; the cause is unknown. With one of four replicas killed, none of 100 requests failed. Ranking-service throughput has not been load tested.
+- **Setup:** one 24-thread computer running both Docker and the load generator. Other services were held at 4 replicas. Retrieval was limited to 2 CPUs per replica, ranking and web to 1.
+- **No AI explanations** were requested, so these figures say nothing about Groq.
+- **Ranking gains less** from extra replicas. The cause has not been investigated.
+- **Short runs vary.** A run with half as many retrieval requests gave 28, 36 and 117.
+- **Ingestion is a one-off job,** so it was not load tested.
 
 ## Recommendation quality
 
@@ -213,15 +227,16 @@ To rate results by hand instead, use `--export ratings.csv`, fill in the last co
 
 ```bash
 pytest            # offline apart from the one-time model download
+pytest --cov      # also fails if Python line coverage is below 100%
 pytest -m live    # calls the real Groq API
 ```
 
-The tests cover ranking order and weights, diversity limits, confidence bounds, retrieval, ingestion validation, the split services, the web server, quality floors and the fallback when the language model fails. They give particular attention to:
+The tests cover ranking order and weights, diversity limits, confidence bounds, retrieval, ingestion validation, the split services and their boundaries, the web server, quality floors and the fallback when the language model fails. They give particular attention to:
 
 - **Sparse input:** empty profile, single preference, empty catalog, more results requested than exist, no knowledge documents.
 - **Ambiguous input:** unknown genre or mood, conflicting preferences, gibberish free text.
 
-Most tests use a small fake embedder; a few use the real model. [GitHub Actions](.github/workflows/tests.yml) runs the suite on pushes and pull requests. The page's JavaScript has no automated tests.
+Most tests use a small fake embedder; a few use the real model. [GitHub Actions](.github/workflows/tests.yml) runs the suite on pushes and pull requests. Line coverage is 100% for the Python in `src/` and `scripts/`; the tests of the scripts use stand-ins for Docker and server processes. The page's JavaScript has no automated tests and is not counted.
 
 ## Data
 
@@ -247,12 +262,13 @@ python scripts/build_catalog.py path/to/dataset.csv
 ## Project structure
 
 ```
-src/melodai/            pipeline and evaluation
+src/melodai/            ingestion job, pipeline and evaluation
 src/melodai/services/   retrieval, ranking and web services
 src/melodai/web/        record player page
 src/app.py              starts the web app
 src/main.py             command-line tool
-scripts/                catalog builder, evaluation, load test
+scripts/                catalog builder, evaluation, load tests
+requirements/           dependencies for each service
 data/                   songs, knowledge documents, evaluation requests
 tests/                  pytest suite
 model_card.md           intended use, behavior and risks

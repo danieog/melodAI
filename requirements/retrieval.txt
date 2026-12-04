@@ -1,0 +1,8 @@
+# torch is installed separately (CPU build) in the Dockerfile.
+chromadb>=1.5
+fastapi>=0.135
+numpy>=2.0
+sentence-transformers>=5.0
+uvicorn>=0.44
+# 1.46 makes every FastAPI 0.165 request fail.
+opentelemetry-api<1.46

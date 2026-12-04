@@ -41,16 +41,16 @@ def create_app(pipeline: Optional[RecommendationPipeline] = None) -> FastAPI:
         load_dotenv()
         urls = os.environ.get("MELODAI_RETRIEVAL_URLS", "")
         pipeline = RecommendationPipeline(
-            ingestion.load_songs(),
-            ingestion.load_docs(),
+            *ingestion.load_catalog(),
             RemoteRetriever(urls.split(",")) if urls.strip() else None,
         )
 
     app = FastAPI(title="MelodAI ranking")
+    version = ingestion.catalog_version(pipeline.songs, pipeline.docs)
 
     @app.get("/health")
     def health():
-        return {"status": "ok", "songs": len(pipeline.songs)}
+        return {"status": "ok", "songs": len(pipeline.songs), "catalog": version}
 
     @app.get("/catalog")
     def catalog():

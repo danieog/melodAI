@@ -5,7 +5,9 @@
 Each replica builds the same index from the same catalog, so any replica can
 answer any request.
 """
+import asyncio
 import os
+from concurrent.futures import ThreadPoolExecutor
 from typing import List, Optional
 
 from fastapi import FastAPI
@@ -23,8 +25,11 @@ class RetrieveRequest(BaseModel):
 
 
 def create_app(retriever: Optional[SemanticRetriever] = None, songs=None, docs=None) -> FastAPI:
-    songs = ingestion.load_songs() if songs is None else songs
-    docs = ingestion.load_docs() if docs is None else docs
+    if songs is None or docs is None:
+        loaded_songs, loaded_docs = ingestion.load_catalog()
+        songs = loaded_songs if songs is None else songs
+        docs = loaded_docs if docs is None else docs
+    version = ingestion.catalog_version(songs, docs)
     if retriever is None:
         threads = os.environ.get("MELODAI_TORCH_THREADS")
         if threads:  # stops replicas on one machine competing for every core
@@ -39,12 +44,18 @@ def create_app(retriever: Optional[SemanticRetriever] = None, songs=None, docs=N
 
     @app.get("/health")
     def health():
-        return {"status": "ok", "songs": len(songs), "docs": len(docs)}
+        return {"status": "ok", "songs": len(songs), "docs": len(docs),
+                "catalog": version}
+
+    # One search at a time per replica. Running many at once made their threads
+    # compete for the same CPUs. Add replicas to search in parallel.
+    worker = ThreadPoolExecutor(max_workers=1)
 
     @app.post("/retrieve")
-    def retrieve(request: RetrieveRequest):
-        hits, similarity, found = retriever.retrieve(
-            request.query, request.n, request.candidate_ids, request.n_docs
+    async def retrieve(request: RetrieveRequest):
+        hits, similarity, found = await asyncio.get_running_loop().run_in_executor(
+            worker, retriever.retrieve,
+            request.query, request.n, request.candidate_ids, request.n_docs,
         )
         return {"hits": hits, "similarity": similarity, "docs": found}
 

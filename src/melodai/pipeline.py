@@ -49,7 +49,7 @@ class RecommendationPipeline:
     @classmethod
     def from_files(cls, semantic: bool = True, **kwargs) -> "RecommendationPipeline":
         retriever = SemanticRetriever() if semantic else None
-        return cls(ingestion.load_songs(), ingestion.load_docs(), retriever, **kwargs)
+        return cls(*ingestion.load_catalog(), retriever, **kwargs)
 
     def recommend(
         self,
@@ -84,6 +84,8 @@ class RecommendationPipeline:
         if self.retriever is not None and query:
             try:
                 hits, similarity, docs = self.retriever.retrieve(query, pool, candidate_ids)
+                # A retrieval service may hold a newer catalog than this one.
+                hits = {i: v for i, v in hits.items() if i in self._by_id}
                 candidate_ids = list(dict.fromkeys([*candidate_ids, *hits]))
             except RetrievalUnavailable as exc:
                 logger.error("Retrieval unavailable: %s", exc)
