@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MelodAI</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700&display=swap">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" href="data:,">
+</head>
+<body>
+<header>
+  <h1>MELODAI</h1>
+  <span id="library"></span>
+</header>
+
+<main>
+  <div class="deck">
+    <svg class="turntable" viewBox="0 0 760 580" role="img" aria-label="Turntable with a walnut plinth">
+      <defs>
+        <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a4a2a"/><stop offset="0.5" stop-color="#653a1f"/><stop offset="1" stop-color="#4c2a15"/></linearGradient>
+        <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f1f1ee"/><stop offset="0.45" stop-color="#9c9c98"/><stop offset="0.7" stop-color="#d6d6d2"/><stop offset="1" stop-color="#76766f"/></linearGradient>
+        <linearGradient id="shine" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="0.5" stop-color="#fff" stop-opacity="0.13"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+      </defs>
+      <rect x="4" y="4" width="752" height="560" rx="14" fill="url(#wood)"/>
+      <g fill="none" stroke="#2f180a" stroke-opacity="0.35">
+        <path d="M4 60 C200 40 420 90 756 55"/><path d="M4 118 C240 135 480 96 756 130"/><path d="M4 470 C190 448 500 500 756 462"/><path d="M4 522 C300 540 520 505 756 528"/>
+      </g>
+      <circle cx="310" cy="288" r="262" fill="#000" opacity="0.35"/>
+      <circle cx="310" cy="282" r="258" fill="url(#metal)"/>
+      <circle cx="310" cy="282" r="251" fill="none" stroke="#333" stroke-width="5" stroke-dasharray="3 7"/>
+      <circle cx="310" cy="282" r="240" fill="#0d0d0d"/>
+      <g fill="none" stroke="#fff" stroke-opacity="0.07">
+        <circle cx="310" cy="282" r="230"/><circle cx="310" cy="282" r="222"/><circle cx="310" cy="282" r="214"/><circle cx="310" cy="282" r="206"/><circle cx="310" cy="282" r="190"/><circle cx="310" cy="282" r="182"/><circle cx="310" cy="282" r="174"/><circle cx="310" cy="282" r="158"/><circle cx="310" cy="282" r="150"/><circle cx="310" cy="282" r="142"/><circle cx="310" cy="282" r="126"/><circle cx="310" cy="282" r="118"/>
+      </g>
+      <g fill="none" stroke="#000" stroke-width="5"><circle cx="310" cy="282" r="198"/><circle cx="310" cy="282" r="166"/><circle cx="310" cy="282" r="134"/></g>
+      <path d="M310 282 L96 174 A240 240 0 0 1 196 71 Z" fill="url(#shine)"/>
+      <path d="M310 282 L524 390 A240 240 0 0 1 424 493 Z" fill="url(#shine)"/>
+      <g id="record">
+        <circle cx="310" cy="282" r="90" fill="#b4532a"/>
+        <circle cx="310" cy="282" r="82" fill="none" stroke="#f4e2c8" stroke-width="1"/>
+        <text x="310" y="240" text-anchor="middle" font-size="13" font-weight="700" letter-spacing="3" fill="#fff4e4">MELODAI</text>
+        <text id="label-artist" x="310" y="326" text-anchor="middle" font-size="12" fill="#fff4e4"></text>
+        <text x="310" y="344" text-anchor="middle" font-size="10" fill="#fff4e4">33 1/3 RPM</text>
+      </g>
+      <circle cx="310" cy="282" r="7" fill="url(#metal)"/>
+      <circle cx="652" cy="112" r="52" fill="#000" opacity="0.3"/>
+      <circle cx="650" cy="108" r="50" fill="url(#metal)"/>
+      <circle cx="650" cy="108" r="34" fill="#2a2a28"/>
+      <g id="tonearm">
+        <rect x="632" y="40" width="36" height="42" rx="6" fill="#3a3a37"/>
+        <path d="M650 82 L650 360 L638 412" fill="none" stroke="url(#metal)" stroke-width="11" stroke-linecap="round"/>
+        <path d="M628 402 L650 410 L636 452 L614 444 Z" fill="#1b1b1a" stroke="#8d8d88"/>
+      </g>
+      <circle cx="650" cy="108" r="14" fill="url(#metal)"/>
+      <circle id="lamp" cx="44" cy="528" r="6" fill="#3a2416"/>
+    </svg>
+
+    <section class="panel controls" aria-label="Controls">
+      <div id="dials" class="dials"></div>
+      <div class="fields">
+        <label class="caps">DESCRIBE THE VIBE
+          <input id="vibe" type="text" maxlength="500" placeholder="rainy late-night drive">
+        </label>
+        <label class="caps">SONGS YOU LOVE
+          <input id="liked" type="text" placeholder="comma-separated titles">
+        </label>
+        <div id="strategies" class="switches" role="group" aria-label="Recommendation strategy"></div>
+        <button id="needle" class="needle" type="button">DROP THE NEEDLE</button>
+        <p id="status" role="status"></p>
+      </div>
+    </section>
+
+    <div id="inserts" class="inserts"></div>
+
+    <section class="sleeve notes">
+      <div class="sleeve-head">
+        <h2>LINER NOTES</h2>
+        <span id="notes-source"></span>
+      </div>
+      <p id="notes">Drop the needle to get recommendations.</p>
+      <button id="crate-toggle" class="plain" type="button" aria-expanded="false" aria-controls="crate" hidden>Show what was retrieved</button>
+      <div id="crate" class="crate" hidden>
+        <div><h3 class="caps">KNOWLEDGE NOTES RETRIEVED</h3><div id="docs"></div></div>
+        <div><h3 class="caps">CLOSEST BY MEANING</h3><ol id="hits"></ol></div>
+      </div>
+    </section>
+  </div>
+
+  <aside>
+    <section class="sleeve">
+      <div class="sleeve-head">
+        <h2>SIDE A</h2>
+        <span>Click a song to see why</span>
+      </div>
+      <div class="count" role="group" aria-label="Number of songs shown">
+        <span class="caps">SONGS SHOWN</span>
+        <div>
+          <button id="fewer" class="round" type="button" aria-label="Show fewer songs">-</button>
+          <span id="count" aria-live="polite"></span>
+          <button id="more" class="round" type="button" aria-label="Show more songs">+</button>
+        </div>
+      </div>
+      <p class="small">Confidence: High 70 and up, Medium 45 to 69, Low under 45. It is a hand-tuned estimate, not a probability.</p>
+      <div id="tracks"></div>
+    </section>
+
+    <section class="sleeve favorites">
+      <h2>FAVORITES</h2>
+      <div id="favorites"></div>
+    </section>
+    <p class="saved-note">Your settings, results and favorites are saved in this browser. Clearing cookies and site data removes them.</p>
+  </aside>
+</main>
+
+<noscript><p>MelodAI needs JavaScript.</p></noscript>
+<script src="app.js"></script>
+</body>
+</html>

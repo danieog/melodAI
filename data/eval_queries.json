@@ -1,0 +1,30 @@
+{
+  "free_text": [
+    {"query": "quiet music to study to", "relevant": {"energy_max": 0.45}},
+    {"query": "something to get me pumped at the gym", "relevant": {"energy_min": 0.75}},
+    {"query": "unplugged songs with acoustic guitar", "relevant": {"acousticness_min": 0.6}},
+    {"query": "songs for a good cry after a breakup", "relevant": {"mood": ["sad", "moody"]}},
+    {"query": "sunny cheerful tunes", "relevant": {"mood": ["happy", "energetic", "uplifting"], "valence_min": 0.55}},
+    {"query": "twangy songs about trucks and small towns", "relevant": {"genre": ["country"]}},
+    {"query": "smooth saxophone and swing", "relevant": {"genre": ["jazz"]}},
+    {"query": "rapping over heavy beats", "relevant": {"genre": ["hip-hop"]}},
+    {"query": "loud distorted guitars", "relevant": {"genre": ["rock", "punk rock", "grunge", "alternative"], "energy_min": 0.6}},
+    {"query": "Korean idol group dance songs", "relevant": {"genre": ["K-pop"]}},
+    {"query": "Japanese songs", "relevant": {"genre": ["J-pop"]}},
+    {"query": "club music made with synthesizers", "relevant": {"genre": ["electronic", "synth-pop", "synthwave"]}},
+    {"query": "storytelling singer with a gentle acoustic sound", "relevant": {"genre": ["folk", "folk rock", "country"], "acousticness_min": 0.4}},
+    {"query": "slow romantic soulful vocals", "relevant": {"genre": ["soul", "R&B"], "energy_max": 0.65}},
+    {"query": "hazy downtempo late night beats", "relevant": {"genre": ["trip-hop"]}},
+    {"query": "fast angry shouting music", "relevant": {"energy_min": 0.8, "valence_max": 0.55}}
+  ],
+  "structured": [
+    {"profile": {"genre": "jazz", "mood": "chill", "energy": 0.3, "acousticness": 0.8}},
+    {"profile": {"genre": "rock", "mood": "energetic", "energy": 0.9, "acousticness": 0.1}},
+    {"profile": {"genre": "pop", "mood": "happy", "energy": 0.7}},
+    {"profile": {"genre": "hip-hop", "mood": "confident", "energy": 0.8}},
+    {"profile": {"genre": "folk", "mood": "sad", "acousticness": 0.8}},
+    {"profile": {"genre": "country", "mood": "uplifting"}},
+    {"profile": {"genre": "K-pop", "mood": "energetic"}},
+    {"profile": {"genre": "soul", "mood": "moody", "energy": 0.5}}
+  ]
+}

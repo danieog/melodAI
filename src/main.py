@@ -1,154 +1,73 @@
-"""
-Command line runner for the Music Recommender Simulation.
+"""Command-line interface for MelodAI."""
+import argparse
+import logging
+import sys
 
-Displays top recommendations in a formatted ASCII table with a
-per-song score breakdown below.  Install `tabulate` for an even
-nicer table:
-    pip install tabulate
-"""
+from dotenv import load_dotenv
 
-from recommender import load_songs, Recommender, UserProfile, recommend_songs
-from rag_recommender import RAGRecommender
-
-# ── Optional tabulate for prettier tables ─────────────────────────────────
-try:
-    from tabulate import tabulate as _tabulate  # type: ignore[import-untyped]
-    _HAS_TABULATE = True
-except ImportError:
-    _HAS_TABULATE = False
+from melodai import RecommendationPipeline, UserProfile
+from melodai.ranking import STRATEGIES
 
 
-# ── Small visual helpers ──────────────────────────────────────────────────
-
-def _stars(score: float) -> str:
-    """0-10 score → 5-star unicode string."""
-    filled = round(score / 2)
-    return "★" * filled + "☆" * (5 - filled)
-
-
-def _bar(score: float, width: int = 10) -> str:
-    """0-10 score → filled block bar."""
-    filled = round(score / 10 * width)
-    return "█" * filled + "░" * (width - filled)
+def _ten_point(text: str) -> float:
+    value = float(text)
+    if not 0 <= value <= 10:
+        raise argparse.ArgumentTypeError("must be between 0 and 10")
+    return value / 10
 
 
-# ── Layout helpers ────────────────────────────────────────────────────────
-
-def _print_header(label: str, strategy: str, total: int, k: int) -> None:
-    line1 = f"  ♫  {label}"
-    line2 = f"  Strategy: {strategy}  ·  top {k} of {total} songs"
-    width = max(len(line1), len(line2)) + 4
-    print()
-    print("╔" + "═" * width + "╗")
-    print("║" + line1.ljust(width) + "║")
-    print("║" + line2.ljust(width) + "║")
-    print("╚" + "═" * width + "╝")
-
-
-def _print_table(rows: list) -> None:
-    """
-    Print a formatted results table.
-    rows: list of 7-tuples — (#, Title, Artist, Genre, Score, Rating, Bar)
-    """
-    headers = ("#", "Title", "Artist", "Genre", "Score", "Rating", "")
-
-    if _HAS_TABULATE:
-        print()
-        print(_tabulate(rows, headers=headers, tablefmt="rounded_outline",
-                        colalign=("right", "left", "left", "left",
-                                  "right", "left", "left")))
-        return
-
-    # ── Pure-Python fallback ──────────────────────────────────────────────
-    # Compute column widths from headers + data
-    all_rows = [headers] + [tuple(str(c) for c in r) for r in rows]
-    col_w = [max(len(row[i]) for row in all_rows) for i in range(len(headers))]
-
-    def _fmt_row(row) -> str:
-        cells = [str(row[i]).ljust(col_w[i]) for i in range(len(headers))]
-        # Right-align the rank (#) and score columns
-        cells[0] = str(row[0]).rjust(col_w[0])
-        cells[4] = str(row[4]).rjust(col_w[4])
-        return "  │  ".join(cells)
-
-    separator = "──┼──".join("─" * w for w in col_w)
-
-    print()
-    print("  " + _fmt_row(headers))
-    print("  " + separator)
-    for r in rows:
-        print("  " + _fmt_row(r))
-    print("  " + separator)
+def parse_args(argv=None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Get song recommendations.")
+    parser.add_argument("--genre")
+    parser.add_argument("--mood")
+    parser.add_argument("--energy", type=_ten_point, help="0 (calm) to 10 (intense)")
+    parser.add_argument("--acousticness", type=_ten_point, help="0 (electronic) to 10 (acoustic)")
+    parser.add_argument("--vibe", default="", help="describe what you want in your own words")
+    parser.add_argument("--liked", action="append", default=[], help="repeatable song title")
+    parser.add_argument("--skipped", action="append", default=[], help="repeatable song title")
+    parser.add_argument("--strategy", choices=STRATEGIES, default="balanced")
+    parser.add_argument("-k", type=int, default=5, help="number of songs")
+    parser.add_argument("--no-semantic", action="store_true", help="content-based ranking only")
+    return parser.parse_args(argv)
 
 
-def _print_breakdown(recs: list) -> None:
-    """Print a per-song score reason breakdown beneath the table."""
-    width = 64
-    print()
-    print("  ┌" + "─" * width + "┐")
-    print("  │" + "  Score Breakdown".ljust(width) + "│")
-    print("  └" + "─" * width + "┘")
+def main(argv=None) -> None:
+    args = parse_args(argv)
+    load_dotenv()
+    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")  # titles include non-Latin scripts
 
-    for i, (song, score, explanation) in enumerate(recs, 1):
-        title_line = f"  {i}.  {song['title']}  —  {score:.2f} / 10  {_stars(score)}"
-        print()
-        print(title_line)
-        print("      " + "·" * (len(title_line) - 6))
-        for line in explanation.split("\n"):
-            print(f"      {line}")
+    profile = UserProfile(
+        genre=args.genre,
+        mood=args.mood,
+        energy=args.energy,
+        acousticness=args.acousticness,
+        vibe=args.vibe,
+        liked=args.liked,
+        skipped=args.skipped,
+    )
+    pipeline = RecommendationPipeline.from_files(semantic=not args.no_semantic)
+    result = pipeline.recommend(profile, k=args.k, strategy=args.strategy)
 
-
-# ── Public entry point ────────────────────────────────────────────────────
-
-def run_profile(
-    label: str,
-    user_prefs: dict,
-    songs: list,
-    k: int = 5,
-    strategy: str = "balanced",
-) -> None:
-    """Print a formatted recommendations block for one user profile."""
-    recs = recommend_songs(user_prefs, songs, k=k, strategy=strategy)
-    if not recs:
-        print(f"\n[{label}]  No recommendations returned.")
-        return
-
-    _print_header(label, strategy, len(songs), k)
-
-    table_rows = [
-        (
-            i,
-            song["title"],
-            song["artist"],
-            song["genre"],
-            f"{score:.2f}",
-            _stars(score),
-            _bar(score),
+    print(
+        f"\nTop {len(result.recommendations)} of {len(pipeline.songs)} songs "
+        f"(strategy: {args.strategy})\n"
+    )
+    for number, rec in enumerate(result.recommendations, 1):
+        print(f"{number:>2}. {rec.song.title} - {rec.song.artist} [{rec.song.genre}]")
+        print(
+            f"    score {rec.score * 10:.1f}/10 | confidence {rec.confidence:.2f} "
+            f"({rec.confidence_label})"
         )
-        for i, (song, score, _) in enumerate(recs, 1)
-    ]
-    _print_table(table_rows)
-    _print_breakdown(recs)
-    print()
+        print(f"    {'; '.join(rec.reasons)}")
 
-
-# ── Profiles ──────────────────────────────────────────────────────────────
-
-def main() -> None:
-    songs = load_songs("../data/songs.csv")
-    print(f"\nLoaded {len(songs)} songs.")
-
-    danieog = {
-        "favorite_genre": "indie pop",
-        "favorite_mood": "chill",
-        "target_energy": 0.73,
-        "likes_acoustic": False,
-        "likes": [13, 18, 8],
-        "skips": [12, 16, 3],
-    }
-    run_profile("My Music  ·  balanced", danieog, songs, strategy="balanced")
-    run_profile("My Music  ·  genre first", danieog, songs, strategy="genre_first")
-    run_profile("My Music  ·  mood first", danieog, songs, strategy="mood_first")
+    if result.warning:
+        print(f"\n{result.warning}")
+    if result.explanation_source == "llm":
+        print(f"\nAI explanation:\n{result.explanation}")
+    elif result.error:
+        print(f"\nAI explanation unavailable: {result.error}")
 
 
 if __name__ == "__main__":

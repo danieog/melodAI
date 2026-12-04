@@ -1,8 +1,8 @@
-# Byte compiled
+# Python
 __pycache__/
 *.py[cod]
-*.pyo
-*.mypy_cache 
+.pytest_cache/
+.mypy_cache/
 
 # Virtual environments
 .venv/
@@ -12,11 +12,10 @@ venv/
 # OS files
 .DS_Store
 
-# Pytest cache
-.pytest_cache/
-
-# Environment variables (never commit secrets)
+# Secrets
 .env
 
-# The rag logs
-rag_recommender_logs.txt 
+# Local runtime files
+*.log
+data/profiles.json
+ratings*.csv

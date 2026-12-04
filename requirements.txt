@@ -1,7 +1,10 @@
-pandas
-pytest
-python-dotenv
-streamlit
-groq
-chromadb
-sentence-transformers
+chromadb>=1.5
+fastapi>=0.135
+httpx>=0.27
+groq>=0.9
+numpy>=2.0
+pandas>=2.2
+pytest>=7.4
+python-dotenv>=1.0
+sentence-transformers>=5.0
+uvicorn>=0.44
