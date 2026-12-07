@@ -1,6 +1,6 @@
 # MelodAI
 
-A hybrid music recommender that combines content-based filtering with retrieval-augmented generation (RAG). It searches 1,151 songs, explains every result and rates how confident it is in each one.
+A hybrid music recommender that combines content-based filtering with retrieval-augmented generation (RAG). It searches 1,100+ songs, explains every result and rates how confident it is in each one.
 
 I built it for CodePath's Applied AI Systems course, where the project ranked in the top 20% of student submissions.
 
