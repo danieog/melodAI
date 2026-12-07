@@ -73,6 +73,30 @@ confidence = score × (0.5 + 0.25 × completeness + 0.25 × agreement)
 
 This is a hand-tuned heuristic, not a probability that you will like a song. It has not been calibrated against listener feedback.
 
+## Technical stack
+
+| Technology | Where it is used | How | Why |
+|---|---|---|---|
+| **Python 3.13** | Everything in `src/` and `scripts/` | Ingestion, ranking, retrieval, the web server and the command-line tool | One language for the data, ML and server code. The ingestion image needs only the standard library. |
+| **sentence-transformers** (`all-MiniLM-L6-v2`) | [`retrieval.py`](src/melodai/retrieval.py) | Turns song descriptions, genre and mood documents, and free-text requests into vectors | A small model that runs on a CPU and needs no API key. It is quick enough to embed a request on each search. |
+| **ChromaDB** | [`retrieval.py`](src/melodai/retrieval.py) | An in-memory vector index, rebuilt at start and searched by cosine similarity | A vector store with no server to run, which suits a catalog of about 1,150 songs. The cost is the rebuild at each start (see Limitations). |
+| **PyTorch** (CPU build) | Retrieval image | Runs the embedding model | Required by sentence-transformers. The CPU build keeps the image smaller than the default one. |
+| **NumPy** | Retrieval and ranking | Vector maths and score handling | Standard array library, already installed by the ML stack. |
+| **pandas** | [`build_catalog.py`](scripts/build_catalog.py) only | Samples songs from the Spotify dataset and derives mood labels | Convenient for a one-off data job. It is left out of the service images. |
+| **Groq API** (`openai/gpt-oss-120b`) via the `groq` client | [`generation.py`](src/melodai/generation.py) | Receives the preferences, the song and the retrieved genre and mood documents, and writes the explanation | Fast hosted inference. It is optional: a template explanation is used with no key or on failure. |
+| **FastAPI + Uvicorn** | [`services/`](src/melodai/services) | The retrieval, ranking and web services, each its own HTTP app. The web service also serves the page | Typed request handling with little code. Separate apps let each stage scale on its own. |
+| **httpx** | [`remote.py`](src/melodai/services/remote.py), [`previews.py`](src/melodai/services/previews.py), [`web.py`](src/melodai/services/web.py) | Calls between services, and the iTunes Search lookups for previews | One HTTP client for both service-to-service and external calls. |
+| **Apple iTunes Search API** | [`previews.py`](src/melodai/services/previews.py), the web page | Finds a 30-second preview for each song by title and artist | A free source of previews that needs no account. |
+| **python-dotenv** | `app.py`, `main.py`, ranking service | Loads `GROQ_API_KEY` and other settings from `.env` | Keeps the key out of the code and the repository. |
+| **HTML, CSS and vanilla JavaScript** | [`web/`](src/melodai/web) | The record player page: dials, CD inserts, tonearm, results and favorites. Sound effects use the Web Audio API, and settings and favorites are kept in `localStorage` | No build step or framework to install. Browser storage means no accounts are needed. The Archivo font is loaded from Google Fonts. |
+| **Docker + Docker Compose** | [`Dockerfile`](Dockerfile), [`docker-compose.yml`](docker-compose.yml) | One image per subsystem, with CPU limits and `--scale` for replicas | Lets each service scale independently and keeps each image to its own dependencies. |
+| **nginx** | [`gateway.conf`](gateway.conf) | Gateway in front of the web replicas. It re-resolves Docker DNS every few seconds | A single published port that spreads requests across replicas. |
+| **pytest + pytest-cov** | [`tests/`](tests) | Offline test suite with a 100% line-coverage gate | Catches regressions in ranking and in the service boundaries. |
+| **GitHub Actions** | [`tests.yml`](.github/workflows/tests.yml) | Runs the tests on pushes and pull requests | Keeps the main branch passing. |
+| **Mermaid** | This README | The architecture diagrams | Diagrams stay in text and render on GitHub. |
+
+The data comes from the [Spotify Tracks Dataset](https://huggingface.co/datasets/maharshipandya/spotify-tracks-dataset) plus 187 hand-picked songs. See [Data](#data).
+
 ## Setup
 
 Developed and tested on Python 3.13.
