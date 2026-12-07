@@ -1,6 +1,6 @@
 # MelodAI
 
-A hybrid music recommender that combines content-based filtering with retrieval-augmented generation (RAG). It searches 1,220 songs, explains every result and rates how confident it is in each one.
+A hybrid music recommender that combines content-based filtering with retrieval-augmented generation (RAG). It searches 1,151 songs, explains every result and rates how confident it is in each one.
 
 I built it for CodePath's Applied AI Systems course, where the project ranked in the top 20% of student submissions.
 
@@ -11,7 +11,7 @@ I built it for CodePath's Applied AI Systems course, where the project ranked in
 - **Explainable results:** each song lists the reasons behind its score.
 - **Confidence scores:** every recommendation is rated Low, Medium or High.
 - **RAG explanations:** genre and mood documents are retrieved and passed to `openai/gpt-oss-120b` (via Groq). Without a key, or if the call fails, a template explanation is used instead.
-- **Record player web app:** energy and acoustic dials, searchable mood and genre CD inserts, a list of 1 to 10 songs with a "why it works" breakdown for each, favorites, and a view of what was retrieved. Settings, results and favorites are saved in your browser.
+- **Record player web app:** drag or click the tonearm to play (with a record scratch) to hear a 30-second preview from Apple's iTunes where one is found, energy and acoustic dials, searchable mood and genre CD inserts, a list of 1 to 10 songs with a "why it works" breakdown for each, favorites, and a view of what was retrieved. Settings, results and favorites are saved in your browser.
 - **Command-line tool** for the same pipeline.
 - **Separate services:** ingestion, retrieval, ranking and the web app are built separately, and the last three scale on their own.
 
@@ -211,8 +211,8 @@ Requests per second with no failed requests, measured by [`load_test_docker.py`]
 
 | Requests | System | Precision@5 | nDCG@5 |
 |---|---|---|---|
-| 16 free text | **Hybrid** | **0.45** | **0.47** |
-| | Popularity | 0.12 | 0.11 |
+| 16 free text | **Hybrid** | **0.45** | **0.46** |
+| | Popularity | 0.12 | 0.12 |
 | | Random | 0.14 | 0.14 |
 | 8 structured | **Hybrid** | **1.00** | **1.00** |
 | | Content only | 1.00 | 1.00 |
@@ -240,7 +240,7 @@ Most tests use a small fake embedder; a few use the real model. [GitHub Actions]
 
 ## Data
 
-`data/songs.csv` holds 1,220 songs: 200 chosen by hand ([`seed_songs.csv`](data/seed_songs.csv)) and 1,020 sampled from the [Spotify Tracks Dataset](https://huggingface.co/datasets/maharshipandya/spotify-tracks-dataset) by Maharshi Pandya (BSD license), which was collected through Spotify's Web API.
+`data/songs.csv` holds 1,151 songs: 187 chosen by hand ([`seed_songs.csv`](data/seed_songs.csv)) and 964 sampled from the [Spotify Tracks Dataset](https://huggingface.co/datasets/maharshipandya/spotify-tracks-dataset) by Maharshi Pandya (BSD license), which was collected through Spotify's Web API.
 
 To rebuild it, download that dataset's `dataset.csv` and run:
 
@@ -257,6 +257,7 @@ python scripts/build_catalog.py path/to/dataset.csv
 - **Free text is shallow.** The embedding model often matches words in song titles, and a very vague request such as "music" can still score Medium.
 - **No release years** for the sampled songs.
 - **In-memory index**, rebuilt at each start. A much larger catalog would need a persistent one.
+- **Previews, not full songs.** They come from Apple's iTunes Search API, which receives the song's title and artist. Songs Apple's search could not match by title and artist (69 of the original 1,220, listed in [`no_preview.csv`](data/no_preview.csv)) were removed from the catalog, and `build_catalog.py` leaves them out. Apple may still fail to answer, and it limits how often it can be asked.
 - **No accounts.** Settings and favorites stay in one browser, and clearing cookies and site data removes them.
 
 ## Project structure

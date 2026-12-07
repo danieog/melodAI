@@ -89,6 +89,19 @@ def test_builder_stops_at_the_limit_for_each_genre(tmp_path, monkeypatch):
     assert len((tmp_path / "songs.csv").read_text(encoding="utf-8").splitlines()) == 4
 
 
+def test_builder_leaves_out_songs_without_a_preview(tmp_path, monkeypatch):
+    seed = {key: "" for key in ("id", "title", "artist")}
+    seed.update(id="1", title="Silent Seed", artist="A")
+    write_csv(tmp_path / "seed_songs.csv", [seed])
+    write_csv(tmp_path / "no_preview.csv", [{"title": "Silent Seed", "artist": "A"}])
+    monkeypatch.setattr(build_catalog, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(build_catalog, "GENRES", {})
+    write_csv(tmp_path / "dataset.csv", [track("Unused", "B", "a")])
+    monkeypatch.setattr(sys, "argv", ["build_catalog.py", str(tmp_path / "dataset.csv")])
+    build_catalog.main()
+    assert len((tmp_path / "songs.csv").read_text(encoding="utf-8").splitlines()) == 1
+
+
 # --- quality evaluation ------------------------------------------------------
 
 

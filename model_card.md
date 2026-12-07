@@ -19,7 +19,7 @@ The language model does not choose or reorder songs. It only describes the resul
 
 ## 3. Data
 
-1,220 songs: 200 chosen by hand and 1,020 sampled from the [Spotify Tracks Dataset](https://huggingface.co/datasets/maharshipandya/spotify-tracks-dataset) (BSD license). Sampling takes the most popular tracks in each genre, with at most four per artist. Genre and mood documents are in `data/`.
+1,151 songs: 187 chosen by hand and 964 sampled from the [Spotify Tracks Dataset](https://huggingface.co/datasets/maharshipandya/spotify-tracks-dataset) (BSD license). Sampling takes the most popular tracks in each genre, with at most four per artist. Songs with no Apple preview were removed (`data/no_preview.csv`). Genre and mood documents are in `data/`.
 
 ## 4. Strengths
 
@@ -40,8 +40,8 @@ The language model does not choose or reorder songs. It only describes the resul
 
 | Requests | System | Precision@5 | nDCG@5 |
 |---|---|---|---|
-| 16 free text | Hybrid | 0.45 | 0.47 |
-| | Popularity baseline | 0.12 | 0.11 |
+| 16 free text | Hybrid | 0.45 | 0.46 |
+| | Popularity baseline | 0.12 | 0.12 |
 | | Random baseline | 0.14 | 0.14 |
 | 8 structured | Hybrid | 1.00 | 1.00 |
 

@@ -16,7 +16,7 @@
 
 <main>
   <div class="deck">
-    <svg class="turntable" viewBox="0 0 760 580" role="img" aria-label="Turntable with a walnut plinth">
+    <svg class="turntable" viewBox="0 0 760 580" role="group" aria-label="Turntable with a walnut plinth">
       <defs>
         <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a4a2a"/><stop offset="0.5" stop-color="#653a1f"/><stop offset="1" stop-color="#4c2a15"/></linearGradient>
         <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f1f1ee"/><stop offset="0.45" stop-color="#9c9c98"/><stop offset="0.7" stop-color="#d6d6d2"/><stop offset="1" stop-color="#76766f"/></linearGradient>
@@ -47,12 +47,14 @@
       <circle cx="652" cy="112" r="52" fill="#000" opacity="0.3"/>
       <circle cx="650" cy="108" r="50" fill="url(#metal)"/>
       <circle cx="650" cy="108" r="34" fill="#2a2a28"/>
-      <g id="tonearm">
+      <g id="tonearm" role="button" tabindex="0" aria-label="Tonearm: drop the needle">
+        <!-- Invisible, wider than the arm, so it is easy to grab. -->
+        <path d="M650 40 L650 360 L632 448" fill="none" stroke="transparent" stroke-width="44" stroke-linecap="round" pointer-events="stroke"/>
         <rect x="632" y="40" width="36" height="42" rx="6" fill="#3a3a37"/>
         <path d="M650 82 L650 360 L638 412" fill="none" stroke="url(#metal)" stroke-width="11" stroke-linecap="round"/>
         <path d="M628 402 L650 410 L636 452 L614 444 Z" fill="#1b1b1a" stroke="#8d8d88"/>
       </g>
-      <circle cx="650" cy="108" r="14" fill="url(#metal)"/>
+      <circle cx="650" cy="108" r="14" fill="url(#metal)" pointer-events="none"/>
       <circle id="lamp" cx="44" cy="528" r="6" fill="#3a2416"/>
     </svg>
 
@@ -68,6 +70,10 @@
         <div id="strategies" class="switches" role="group" aria-label="Recommendation strategy"></div>
         <button id="needle" class="needle" type="button">DROP THE NEEDLE</button>
         <p id="status" role="status"></p>
+        <p id="now-playing" hidden>
+          <span id="preview-text" aria-live="polite"></span>
+          <a id="preview-link" target="_blank" rel="noopener noreferrer">Listen on Apple Music</a>
+        </p>
       </div>
     </section>
 

@@ -3,6 +3,7 @@
 Source (BSD license): https://huggingface.co/datasets/maharshipandya/spotify-tracks-dataset
 Download its dataset.csv, then run:
     py scripts/build_catalog.py path/to/dataset.csv
+Songs listed in data/no_preview.csv are left out: no Apple preview was found for them.
 """
 import argparse
 import csv
@@ -126,6 +127,13 @@ def main() -> None:
                 "youtube_url": f"https://www.youtube.com/results?search_query={search}",
             })
             next_id += 1
+
+    # Filtered last, so every other song keeps its id and its place in the sample.
+    skipped = DATA_DIR / "no_preview.csv"
+    if skipped.exists():
+        with open(skipped, newline="", encoding="utf-8") as handle:
+            gone = {song_key(s["title"], s["artist"]) for s in csv.DictReader(handle)}
+        songs = [s for s in songs if song_key(s["title"], s["artist"]) not in gone]
 
     with open(DATA_DIR / "songs.csv", "w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=columns, lineterminator="\n")

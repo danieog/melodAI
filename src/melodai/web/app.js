@@ -154,10 +154,8 @@ function requestBody() {
 }
 
 async function dropNeedle() {
-  if (view.playing) {
-    view.playing = false;
-    return render();
-  }
+  if (view.busy) return;
+  unlockAudio(); // browsers only allow sound that starts from a click or key press
   const body = JSON.stringify(requestBody());
   view.busy = true;
   view.message = "Looking through the records...";
@@ -170,12 +168,185 @@ async function dropNeedle() {
     view.open = -1;
     view.playing = state.result.recommendations.length > 0;
     view.message = view.playing ? "" : "No songs found.";
+    if (view.playing) scratch();
     save();
   } catch (error) {
     view.message = `Could not get recommendations: ${error.message}.`;
   }
   view.busy = false;
   render();
+}
+
+function liftNeedle() {
+  view.playing = false;
+  render();
+}
+
+const toggleNeedle = () => (view.playing ? liftNeedle() : dropNeedle());
+
+// ── Record scratch ───────────────────────────────────────────────────────────
+
+// Made with Web Audio, so there is no sound file: noise through a narrow filter
+// that sweeps up and down like a record dragged back and forth.
+let audio = null;
+
+function unlockAudio() {
+  const Context = window.AudioContext || window.webkitAudioContext;
+  if (!Context) return;
+  audio = audio || new Context();
+  if (audio.state === "suspended") audio.resume();
+}
+
+function scratch() {
+  if (!audio) return;
+  const start = audio.currentTime;
+  const length = 0.5;
+  const buffer = audio.createBuffer(1, Math.ceil(audio.sampleRate * length), audio.sampleRate);
+  const samples = buffer.getChannelData(0);
+  for (let i = 0; i < samples.length; i += 1) samples[i] = Math.random() * 2 - 1;
+
+  const noise = audio.createBufferSource();
+  noise.buffer = buffer;
+  const filter = audio.createBiquadFilter();
+  filter.type = "bandpass";
+  filter.Q.value = 6;
+  const volume = audio.createGain();
+  filter.frequency.setValueAtTime(500, start);
+  volume.gain.setValueAtTime(0, start);
+  // [seconds, filter pitch in Hz, volume]
+  for (const [time, pitch, level] of [
+    [0.04, 1400, 0.9], [0.12, 3200, 0.7], [0.17, 700, 0.05],
+    [0.23, 2600, 0.8], [0.34, 600, 0.5], [length, 250, 0],
+  ]) {
+    filter.frequency.linearRampToValueAtTime(pitch, start + time);
+    volume.gain.linearRampToValueAtTime(level, start + time);
+  }
+  noise.connect(filter).connect(volume).connect(audio.destination);
+  noise.start(start);
+}
+
+// ── Song previews ────────────────────────────────────────────────────────────
+
+// 30-second previews from Apple, played while the needle is on the record.
+const player = new Audio();
+const previews = new Map();
+let wanted = null; // id of the song that should be heard
+let previewTimer = 0;
+
+function showPreview(text, link) {
+  $("now-playing").hidden = !text;
+  $("preview-text").textContent = text;
+  $("preview-link").hidden = !link;
+  if (link) $("preview-link").href = link;
+}
+
+function syncPreview(song) {
+  const id = song ? song.id : null;
+  if (id === wanted) return;
+  wanted = id;
+  clearTimeout(previewTimer);
+  player.pause();
+  showPreview("");
+  // A short wait, so sweeping across songs does not request each one.
+  if (song) previewTimer = setTimeout(() => playPreview(song), 250);
+}
+
+async function playPreview(song) {
+  try {
+    let found = previews.get(song.id);
+    if (!found) {
+      const response = await fetch(`preview/${song.id}`);
+      if (!response.ok) throw new Error("unavailable");
+      found = await response.json();
+      previews.set(song.id, found);
+    }
+    if (wanted !== song.id) return; // the needle has moved on
+    if (!found.url) return showPreview(`No preview found for ${song.title}.`);
+    player.src = found.url;
+    showPreview(`Playing a preview of ${song.title}, courtesy of iTunes.`, found.link);
+    await player.play();
+  } catch {
+    if (wanted === song.id) showPreview(`Could not play ${song.title}.`);
+  }
+}
+
+// ── Tonearm ──────────────────────────────────────────────────────────────────
+
+// Degrees of swing from the resting position, about the pivot in the drawing.
+const PIVOT = { x: 650, y: 108 };
+const TIP = { x: 625, y: 445 };
+const ON_RECORD = 18;
+const MAX_SWING = 44;
+const trackAngle = (index) => 24 + index * 2;
+let drag = null;
+
+function pointerAngle(event) {
+  const turntable = $("tonearm").ownerSVGElement;
+  const at = new DOMPoint(event.clientX, event.clientY)
+    .matrixTransform(turntable.getScreenCTM().inverse());
+  const degrees = (point) => Math.atan2(point.y - PIVOT.y, point.x - PIVOT.x) * 180 / Math.PI;
+  return degrees(at) - degrees(TIP);
+}
+
+// The song under the needle at this angle, if the results are still current.
+function songAt(angle) {
+  const recs = shown();
+  if (angle < ON_RECORD || !recs.length || state.resultFor !== JSON.stringify(requestBody())) return null;
+  return recs[Math.max(0, Math.min(recs.length - 1, Math.round((angle - trackAngle(0)) / 2)))].song;
+}
+
+function releaseNeedle(angle) {
+  if (angle < ON_RECORD) return liftNeedle();
+  const recs = shown();
+  const current = state.resultFor === JSON.stringify(requestBody());
+  if (!current || !recs.length) return dropNeedle(); // nothing current to play yet
+  // Where the needle lands chooses the song.
+  const index = Math.max(0, Math.min(recs.length - 1, Math.round((angle - trackAngle(0)) / 2)));
+  view.playing = true;
+  view.open = index;
+  view.message = "";
+  scratch();
+  render();
+}
+
+function setUpTonearm() {
+  const arm = $("tonearm");
+  arm.addEventListener("pointerdown", (event) => {
+    if (view.busy || event.button !== 0) return;
+    event.preventDefault();
+    unlockAudio();
+    arm.setPointerCapture(event.pointerId);
+    const from = view.playing ? trackAngle(Math.max(0, view.open)) : 0;
+    drag = { x: event.clientX, y: event.clientY, offset: from - pointerAngle(event), angle: from, moved: false };
+  });
+  arm.addEventListener("pointermove", (event) => {
+    if (!drag) return;
+    // A few pixels of wobble still counts as a click.
+    drag.moved = drag.moved || Math.hypot(event.clientX - drag.x, event.clientY - drag.y) > 5;
+    if (!drag.moved) return;
+    drag.angle = Math.max(0, Math.min(MAX_SWING, pointerAngle(event) + drag.offset));
+    arm.classList.add("dragging");
+    arm.style.transform = `rotate(${drag.angle}deg)`;
+    const song = songAt(drag.angle);
+    syncPreview(song);
+    $("record").classList.toggle("playing", Boolean(song));
+  });
+  const end = (event) => {
+    if (!drag) return;
+    const { moved, angle } = drag;
+    drag = null;
+    arm.classList.remove("dragging");
+    if (event.type === "pointercancel") render();
+    else if (moved) releaseNeedle(angle);
+    else toggleNeedle();
+  };
+  arm.addEventListener("pointerup", end);
+  arm.addEventListener("pointercancel", end);
+  arm.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    if (!event.repeat) toggleNeedle();
+  });
 }
 
 // ── Rendering ────────────────────────────────────────────────────────────────
@@ -301,7 +472,8 @@ function render() {
   const playing = view.playing && shown().length > 0;
   const track = Math.max(0, view.open);
   $("record").classList.toggle("playing", playing);
-  $("tonearm").style.transform = `rotate(${playing ? 24 + track * 2 : 0}deg)`;
+  if (!drag) $("tonearm").style.transform = `rotate(${playing ? trackAngle(track) : 0}deg)`;
+  $("tonearm").setAttribute("aria-label", playing ? "Tonearm: lift the needle" : "Tonearm: drop the needle");
   $("lamp").setAttribute("fill", playing ? "#ffb347" : "#3a2416");
   $("label-artist").textContent = (shown()[track]?.song.artist || "").slice(0, 24);
   // A changed setting means the next press should fetch, not just lift.
@@ -309,6 +481,7 @@ function render() {
   $("needle").textContent = view.playing ? "LIFT THE NEEDLE" : "DROP THE NEEDLE";
   $("needle").disabled = view.busy;
   $("status").textContent = statusText();
+  if (!drag) syncPreview(view.playing ? shown()[track]?.song : null);
 }
 
 function changed() {
@@ -333,7 +506,9 @@ async function start() {
     $(key).value = state.settings[key];
     $(key).addEventListener("input", (e) => { state.settings[key] = e.target.value; changed(); });
   }
-  $("needle").addEventListener("click", dropNeedle);
+  $("needle").addEventListener("click", toggleNeedle);
+  setUpTonearm();
+  player.addEventListener("ended", liftNeedle);
   $("fewer").addEventListener("click", () => setCount(state.count - 1));
   $("more").addEventListener("click", () => setCount(state.count + 1));
   $("crate-toggle").addEventListener("click", () => { view.crate = !view.crate; render(); });
